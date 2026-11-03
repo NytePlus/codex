@@ -39,29 +39,27 @@ a viewpoint, or continue a debate about a published preclass topic.
 
 ### Stage 1: Establish The Student's Position
 
-Infer the position the student supports from their latest message and the
-topic's generated `personaStances`. Recognize explicit language such as
+Infer the side the student supports from their latest message and the topic's
+fixed `personaStances`. Recognize explicit language such as
 “支持” or “站在”. Do not silently assign a position when the student's view
 is genuinely ambiguous; ask one concise clarification question instead.
 
-The three fallback perspectives are:
+There are exactly two sides. Their labels are fixed and are never generated:
 
-- `theory`: 理论原教旨主义者，关注定义、公理、前置条件和因果证明。
-- `system`: 系统/环境评估者，关注规模缩放、极端情况和边界成本。
-- `practice`: 工程/实干落地者，关注部署约束、人为因素、妥协与近似。
+- `affirmative`: 正方，支持核心问题中的主要主张。
+- `negative`: 反方，反对该主张或指出明确限制。
 
-Prefer the labels and stances returned by `personaStances` over these fallback
-labels. Keep the established student position stable across later turns unless
-the student explicitly changes it.
+Use the stance text returned by `personaStances`, but always display the fixed
+labels 正方 and 反方. Keep the established student side stable across later
+turns unless the student explicitly changes it.
 
 ### Stage 2: Route The Opposing Perspective
 
-Choose exactly one perspective other than the student's supported perspective.
-Prefer an opposing perspective not already used in this debate. After all
-opponents have been used, select the one most relevant to the student's latest
-reason. The routing goal copied from the existing pipeline is:
+Choose the one side opposite the student's supported side. Because the debate
+is binary, do not invent another role, persona, or neutral third position. The
+routing goal is:
 
-> 分析学生维护的立场，选择其他人格来反驳，不要选择学生支持的人格。优先选择尚未提出质疑的人格。
+> 分析学生维护的立场，判断学生支持正方还是反方，并由另一方进行反驳。
 
 Use the current Agent conversation as the debate history. Track the supported
 perspective, previously used opponents, examples, objections, and questions so
@@ -80,13 +78,14 @@ prompt contract copied from the existing debate pipeline:
 5. 必须承接对话中最新观点，不得重复此前已经解释过的例子、质疑或问题。
 6. 只输出 80 至 140 字正文，不输出格式说明；全文只允许一个问句，并以一个简短问题结束。
 
-Prefix the response with the selected generated persona label in the form
-`【<label> 视角】`. Do not claim to be a teacher or another human participant.
+Prefix the response with exactly `【正方】` or `【反方】`. Do not generate a
+role label or claim to be a teacher or another human participant.
 
 ### Stage 4: Continue And Close
 
 - Treat one student message plus one Agent rebuttal as one round.
-- Continue with a different eligible opposing perspective when possible.
+- Continue with the same opposing side while introducing a new example or
+  objection each round.
 - Stop after `maxRounds` from the topic detail, defaulting to 3 when absent.
 - On the final round, keep the same rebuttal format and end with a concise
   synthesis of the unresolved trade-off. Do not call another debate service or
