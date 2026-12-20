@@ -103,6 +103,12 @@ impl SkillProviders {
         self
     }
 
+    pub(crate) fn refresh_cloud_each_turn(&self) -> bool {
+        self.sources.iter().any(|source| {
+            source.kind == SkillSourceKind::Cloud && source.provider.refresh_each_turn()
+        })
+    }
+
     pub(crate) fn has_cloud_provider(&self) -> bool {
         self.sources
             .iter()

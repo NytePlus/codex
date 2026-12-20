@@ -484,6 +484,7 @@ pub enum PluginStartupTasks {
 pub struct AppServerRuntimeOptions {
     /// Optional host-owned frozen cloud skill catalog and resources, loaded once at startup.
     pub cloud_skills_snapshot: Option<std::path::PathBuf>,
+    pub cloud_skills_url: Option<String>,
     pub code_mode_host_transport: CodeModeHostTransport,
     pub plugin_startup_tasks: PluginStartupTasks,
     pub remote_control_startup_mode: RemoteControlStartupMode,
@@ -495,6 +496,7 @@ impl Default for AppServerRuntimeOptions {
     fn default() -> Self {
         Self {
             cloud_skills_snapshot: None,
+            cloud_skills_url: None,
             code_mode_host_transport: CodeModeHostTransport::Local,
             plugin_startup_tasks: PluginStartupTasks::Start,
             remote_control_startup_mode: RemoteControlStartupMode::ResolvePersisted,
@@ -516,8 +518,20 @@ pub async fn run_main_with_transport_options(
     auth: WebsocketAuthSettings,
     runtime_options: AppServerRuntimeOptions,
 ) -> IoResult<AppServerExit> {
-    let cloud_skill_provider = match runtime_options.cloud_skills_snapshot {
-        Some(path) => {
+    let cloud_skill_provider = match (
+        runtime_options.cloud_skills_snapshot,
+        runtime_options.cloud_skills_url,
+    ) {
+        (Some(_), Some(_)) => return Err(std::io::Error::other("conflicting cloud skill sources")),
+        (None, Some(url)) => {
+            let token = std::env::var("CODEX_SKILLS_TOKEN")
+                .map_err(|_| std::io::Error::other("missing CODEX_SKILLS_TOKEN"))?;
+            let provider =
+                codex_skills_extension::provider::RemoteCloudSkillProvider::new(&url, token)
+                    .map_err(std::io::Error::other)?;
+            Some(Arc::new(provider) as Arc<dyn codex_skills_extension::SkillProvider>)
+        }
+        (Some(path), None) => {
             let provider = tokio::task::spawn_blocking(move || {
                 codex_skills_extension::FrozenCloudSkillProvider::from_file(&path)
             })
@@ -526,7 +540,7 @@ pub async fn run_main_with_transport_options(
             .map_err(|err| std::io::Error::new(ErrorKind::InvalidInput, err))?;
             Some(Arc::new(provider) as Arc<dyn codex_skills_extension::SkillProvider>)
         }
-        None => None,
+        (None, None) => None,
     };
     #[cfg(target_os = "windows")]
     let _registered_core = codex_windows_sandbox::registered_core_requested();

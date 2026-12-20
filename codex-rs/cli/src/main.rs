@@ -581,6 +581,9 @@ struct AppServerCommand {
     /// Load frozen cloud skills from a JSON snapshot instead of a live skill service.
     #[arg(long, value_name = "PATH")]
     cloud_skills_snapshot: Option<PathBuf>,
+    /// Read skills from a private loopback service authenticated by CODEX_SKILLS_TOKEN.
+    #[arg(long, value_name = "URL", conflicts_with = "cloud_skills_snapshot")]
+    cloud_skills_url: Option<String>,
     /// Omit to run the app server; specify a subcommand for tooling.
     #[command(subcommand)]
     subcommand: Option<AppServerSubcommand>,
@@ -1251,6 +1254,7 @@ async fn cli_main(
             let AppServerCommand {
                 startup_config,
                 cloud_skills_snapshot,
+                cloud_skills_url,
                 subcommand,
                 code_mode_host,
                 strict_config: app_server_strict_config,
@@ -1301,6 +1305,7 @@ async fn cli_main(
                     }
                     let runtime_options = codex_app_server::AppServerRuntimeOptions {
                         cloud_skills_snapshot,
+                        cloud_skills_url,
                         code_mode_host_transport: code_mode_host.into(),
                         managed_daemon,
                         remote_control_startup_mode: match (remote_control, remote_control_disabled)

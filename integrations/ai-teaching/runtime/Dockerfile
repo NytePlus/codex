@@ -35,14 +35,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && install -D -m 0644 ../integrations/ai-teaching/runtime/MODIFICATIONS.txt \
       /rootfs/usr/share/licenses/codex/MODIFICATIONS \
  && install -D -m 0644 ../integrations/ai-teaching/runtime/requirements.toml \
-      /rootfs/etc/codex/requirements.toml \
- && mkdir -p /rootfs/usr/share/codex/ai-teaching-skills \
- && cp -R ../integrations/ai-teaching/skills/. /rootfs/usr/share/codex/ai-teaching-skills/
+      /rootfs/etc/codex/requirements.toml
 
 FROM scratch AS runtime
 ARG CODEX_REVISION=unknown
 ARG CODEX_VERSION=0.155.1
-ARG CODEX_RUNTIME_RECIPE=2
+ARG CODEX_RUNTIME_RECIPE=3
 LABEL org.opencontainers.image.source="https://github.com/NytePlus/codex" \
       org.opencontainers.image.revision="${CODEX_REVISION}" \
       org.opencontainers.image.version="${CODEX_VERSION}" \
