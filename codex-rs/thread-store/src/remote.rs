@@ -1,7 +1,11 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::{SearchThreadsParams, StoredThreadSearchResult, ThreadSearchPage, ThreadSortKey};
+use chrono::{DateTime, Utc};
 use codex_protocol::ThreadId;
+use codex_protocol::models::PermissionProfile;
+use codex_protocol::protocol::{AskForApproval, SessionSource, ThreadHistoryMode};
 use codex_rollout::RolloutItem;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
@@ -25,6 +29,67 @@ pub struct RemoteThreadStoreConfig {
 struct RemoteSnapshot {
     create: CreateThreadParams,
     history: StoredThreadHistory,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchHit {
+    thread_id: ThreadId,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    text: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SearchPage {
+    items: Vec<SearchHit>,
+    next_cursor: Option<String>,
+}
+
+impl SearchHit {
+    // Build a preview without loading snapshots, developer instructions or tool output.
+    fn into_result(self, snippet: String, source: SessionSource) -> StoredThreadSearchResult {
+        StoredThreadSearchResult {
+            thread: StoredThread {
+                thread_id: self.thread_id,
+                created_at: self.created_at,
+                updated_at: self.updated_at,
+                recency_at: self.updated_at,
+                preview: snippet.clone(),
+                source,
+                history_mode: ThreadHistoryMode::Legacy,
+                approval_mode: AskForApproval::Never,
+                permission_profile: PermissionProfile::read_only(),
+                model_provider: String::new(),
+                cwd: Default::default(),
+                cli_version: String::new(),
+                originator: None,
+                extra_config: None,
+                rollout_path: None,
+                forked_from_id: None,
+                parent_thread_id: None,
+                name: None,
+                model: None,
+                reasoning_effort: None,
+                archived_at: None,
+                section: None,
+                section_position: None,
+                section_entered_at: None,
+                project_id: None,
+                daybreak_enabled: None,
+                thread_source: None,
+                agent_nickname: None,
+                agent_role: None,
+                agent_path: None,
+                git_info: None,
+                token_usage: None,
+                first_user_message: None,
+                history: None,
+            },
+            snippet,
+        }
+    }
 }
 
 pub struct RemoteThreadStore {
@@ -259,6 +324,75 @@ impl ThreadStore for RemoteThreadStore {
         Box::pin(async {
             Err(ThreadStoreError::Unsupported {
                 operation: "read_thread_by_rollout_path",
+            })
+        })
+    }
+
+    fn search_threads(
+        &self,
+        params: SearchThreadsParams,
+    ) -> ThreadStoreFuture<'_, ThreadSearchPage> {
+        Box::pin(async move {
+            let scope = params
+                .scope_thread_id
+                .ok_or_else(|| ThreadStoreError::InvalidRequest {
+                    message: "remote search requires an active scopeThreadId".into(),
+                })?;
+            let source = self
+                .creates
+                .lock()
+                .await
+                .get(&scope)
+                .map(|create| create.source.clone())
+                .ok_or(ThreadStoreError::ThreadNotFound { thread_id: scope })?;
+            let term = params
+                .search_term
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if term.is_empty()
+                || term.chars().count() > 100
+                || params.page_size == 0
+                || params.sort_key == ThreadSortKey::SectionPosition
+            {
+                return Err(ThreadStoreError::InvalidRequest {
+                    message: "invalid remote search parameters".into(),
+                });
+            }
+            if params.archived
+                || (!params.allowed_sources.is_empty() && !params.allowed_sources.contains(&source))
+            {
+                return Ok(ThreadSearchPage {
+                    items: Vec::new(),
+                    next_cursor: None,
+                });
+            }
+            let response: SearchPage = self
+                .request(reqwest::Method::POST, &format!("/threads/{scope}/search"))
+                .timeout(std::time::Duration::from_secs(8))
+                .json(&serde_json::json!({
+                    "keyword": term, "limit": params.page_size.min(50), "cursor": params.cursor,
+                    "sortKey": params.sort_key, "sortDirection": params.sort_direction,
+                }))
+                .send()
+                .await
+                .map_err(Self::internal)?
+                .error_for_status()
+                .map_err(Self::internal)?
+                .json()
+                .await
+                .map_err(Self::internal)?;
+            let mut items = Vec::new();
+            for hit in response.items.into_iter().take(params.page_size) {
+                if let Some(snippet) = codex_rollout::literal_match_snippet(&hit.text, &term)
+                    .map_err(Self::internal)?
+                {
+                    items.push(hit.into_result(snippet, source.clone()));
+                }
+            }
+            Ok(ThreadSearchPage {
+                items,
+                next_cursor: response.next_cursor,
             })
         })
     }

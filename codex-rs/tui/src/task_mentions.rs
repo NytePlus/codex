@@ -73,6 +73,7 @@ pub(crate) fn spawn_search(
                 handle.request_typed::<ThreadSearchResponse>(ClientRequest::ThreadSearch {
                     request_id: RequestId::String(format!("task-search-{request_generation}")),
                     params: ThreadSearchParams {
+                        scope_thread_id: None,
                         cursor: None,
                         limit: Some(MAX_SEARCH_RESULTS),
                         sort_key: Some(ThreadSearchSortKey::RecencyAt),

@@ -36,3 +36,14 @@ async fn compressed_search_preserves_error_handling() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn remote_message_snippets_use_the_rollout_rules() -> io::Result<()> {
+    let text = format!("{}欧拉图%_ABC\n  例子", "前".repeat(80));
+    assert_eq!(
+        literal_match_snippet(&text, "欧拉图%_abc")?,
+        Some(format!("... {}欧拉图%_ABC 例子", "前".repeat(48)))
+    );
+    assert_eq!(literal_match_snippet("needle", "nee.*")?, None);
+    Ok(())
+}

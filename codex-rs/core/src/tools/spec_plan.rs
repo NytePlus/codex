@@ -149,6 +149,17 @@ pub(crate) fn build_tool_router(
     let mut registry = ToolRegistry::with_tool_policy(Arc::clone(&session.tool_policy));
     add_core_tool_sources(&context, &mut registry);
 
+    // This read-only exception requires a scoped teaching store, never local rollouts.
+    if std::env::var("CODEX_MCP_ONLY").as_deref() == Ok("1")
+        && session
+            .services
+            .thread_store
+            .as_any()
+            .is::<codex_thread_store::RemoteThreadStore>()
+    {
+        registry.add(crate::tools::handlers::search_threads::SearchThreadsHandler);
+    }
+
     let registered_mcp_tools = session.services.mcp_handler_cache.append_mcp_tools(
         mcp,
         &turn_context.config,

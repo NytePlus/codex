@@ -24,6 +24,7 @@ pub(crate) mod request_plugin_install_spec;
 mod request_user_input;
 mod request_user_input_async;
 pub(crate) mod request_user_input_spec;
+pub(crate) mod search_threads;
 mod send_message_to_user_async;
 pub(crate) mod shell_spec;
 mod sleep;

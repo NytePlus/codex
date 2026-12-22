@@ -2874,6 +2874,7 @@ impl ThreadRequestProcessor {
         params: ThreadSearchParams,
     ) -> Result<ThreadSearchResponse, JSONRPCErrorError> {
         let ThreadSearchParams {
+            scope_thread_id,
             cursor,
             limit,
             sort_key,
@@ -2882,6 +2883,11 @@ impl ThreadRequestProcessor {
             archived,
             search_term,
         } = params;
+        let scope_thread_id = scope_thread_id
+            .as_deref()
+            .map(ThreadId::from_string)
+            .transpose()
+            .map_err(|_| invalid_request("invalid search scopeThreadId"))?;
         let search_term = search_term.trim().to_string();
         let search_term = (!search_term.is_empty())
             .then_some(search_term)
@@ -2896,7 +2902,19 @@ impl ThreadRequestProcessor {
             ThreadSearchSortKey::RecencyAt => StoreThreadSortKey::RecencyAt,
         };
         let store_sort_direction = sort_direction.unwrap_or(SortDirection::Desc);
-        let (allowed_sources, source_kind_filter) = compute_source_filters(source_kinds);
+        // Teaching threads can originate from the App Server, outside the desktop
+        // interactive defaults. Preserve any explicit source filter.
+        let remote_search = self
+            .thread_store
+            .as_any()
+            .is::<codex_thread_store::RemoteThreadStore>();
+        let (allowed_sources, source_kind_filter) = if remote_search
+            && source_kinds.as_ref().is_none_or(Vec::is_empty)
+        {
+            (Vec::new(), None)
+        } else {
+            compute_source_filters(source_kinds)
+        };
         let mut cursor_obj = cursor;
         let mut last_cursor = cursor_obj.clone();
         let mut remaining = requested_page_size;
@@ -2907,6 +2925,7 @@ impl ThreadRequestProcessor {
             let page = self
                 .thread_store
                 .search_threads(StoreSearchThreadsParams {
+                    scope_thread_id,
                     page_size: remaining.min(THREAD_LIST_MAX_LIMIT),
                     cursor: cursor_obj.clone(),
                     sort_key: store_sort_key,
@@ -2956,6 +2975,10 @@ impl ThreadRequestProcessor {
         }
 
         let backwards_cursor = search_results.first().and_then(|result| {
+            // Remote pages use opaque forward cursors, not local timestamp anchors.
+            if remote_search {
+                return None;
+            }
             thread_backwards_cursor_for_sort_key(
                 &result.thread,
                 store_sort_key,

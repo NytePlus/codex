@@ -359,6 +359,12 @@ fn content_item_text(item: &ContentItem) -> Option<&str> {
     }
 }
 
+/// Build the same literal, case-insensitive preview for remote message text as for rollouts.
+pub fn literal_match_snippet(text: &str, term: &str) -> io::Result<Option<String>> {
+    let pattern = case_insensitive_literal_regex(term)?;
+    Ok(excerpt_around_match(text, &pattern))
+}
+
 fn excerpt_around_match(text: &str, search_term: &Regex) -> Option<String> {
     let normalized = normalize_preview_text(text);
     let matched = search_term.find(normalized.as_str())?;
