@@ -102,6 +102,7 @@ use tracing::instrument;
 
 const IMAGE_GEN_NAMESPACE: &str = "image_gen";
 const IMAGEGEN_TOOL_NAME: &str = "imagegen";
+const SKILLS_NAMESPACE: &str = "skills";
 
 #[derive(Clone, Copy)]
 struct CoreToolPlanContext<'a> {
@@ -148,6 +149,17 @@ pub(crate) fn build_tool_router(
     let mut registry = ToolRegistry::with_tool_policy(Arc::clone(&session.tool_policy));
     add_core_tool_sources(&context, &mut registry);
 
+    // This read-only exception requires a scoped teaching store, never local rollouts.
+    if std::env::var("CODEX_MCP_ONLY").as_deref() == Ok("1")
+        && session
+            .services
+            .thread_store
+            .as_any()
+            .is::<codex_thread_store::RemoteThreadStore>()
+    {
+        registry.add(crate::tools::handlers::search_threads::SearchThreadsHandler);
+    }
+
     let registered_mcp_tools = session.services.mcp_handler_cache.append_mcp_tools(
         mcp,
         &turn_context.config,
@@ -164,18 +176,30 @@ pub(crate) fn build_tool_router(
         &registered_mcp_tools,
         &mut registry,
     );
-    let standalone_web_search_tool = append_extension_tool_executors(
-        turn_context,
-        model_info,
-        extension_tool_executors(session, step_store),
-        &mut registry,
-    );
-    append_dynamic_tool_runtimes(&turn_context.dynamic_tools, &mut registry);
-    let hosted_specs = hosted_model_tool_specs(
-        turn_context,
-        model_info,
-        standalone_web_search_tool.as_slice(),
-    );
+    let extension_tool_executors = extension_tool_executors(session, step_store);
+    let hosted_specs = if std::env::var("CODEX_MCP_ONLY").as_deref() == Ok("1") {
+        append_extension_tool_executors(
+            turn_context,
+            model_info,
+            extension_tool_executors
+                .filter(|executor| extension_tool_allowed_in_mcp_only(&executor.tool_name())),
+            &mut registry,
+        );
+        Vec::new()
+    } else {
+        let standalone_web_search_tool = append_extension_tool_executors(
+            turn_context,
+            model_info,
+            extension_tool_executors,
+            &mut registry,
+        );
+        append_dynamic_tool_runtimes(&turn_context.dynamic_tools, &mut registry);
+        hosted_model_tool_specs(
+            turn_context,
+            model_info,
+            standalone_web_search_tool.as_slice(),
+        )
+    };
 
     finalize_tool_router(
         turn_context,
@@ -193,6 +217,10 @@ fn code_mode_only_strict_3p_tools(turn_context: &TurnContext, model_info: &Model
             .config
             .features
             .enabled(Feature::CodeModeOnlyStrictThirdPartyTools)
+}
+
+pub(crate) fn extension_tool_allowed_in_mcp_only(tool_name: &ToolName) -> bool {
+    tool_name.namespace.as_deref() == Some(SKILLS_NAMESPACE)
 }
 
 fn apply_mcp_tool_exposure_policy(
@@ -1183,6 +1211,9 @@ fn code_mode_namespace_descriptions(
 
 #[instrument(level = "trace", skip_all)]
 fn add_core_tool_sources(context: &CoreToolPlanContext<'_>, registry: &mut ToolRegistry) {
+    if std::env::var("CODEX_MCP_ONLY").as_deref() == Ok("1") {
+        return;
+    }
     // The startup ceiling applies to the thread and every selected environment.
     if context.tool_policy.require_managed_sandbox
         && (!matches!(

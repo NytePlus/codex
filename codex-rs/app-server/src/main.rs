@@ -33,6 +33,9 @@ struct AppServerArgs {
     /// Load frozen cloud skills from a JSON snapshot instead of a live skill service.
     #[arg(long, value_name = "PATH")]
     cloud_skills_snapshot: Option<PathBuf>,
+    /// Read skills from a private loopback service authenticated by CODEX_SKILLS_TOKEN.
+    #[arg(long, value_name = "URL", conflicts_with = "cloud_skills_snapshot")]
+    cloud_skills_url: Option<String>,
     #[command(flatten)]
     config_overrides: CliConfigOverrides,
 
@@ -84,6 +87,7 @@ fn main() -> anyhow::Result<()> {
     arg0_dispatch_or_else(move |arg0_paths: Arg0DispatchPaths| async move {
         let AppServerArgs {
             cloud_skills_snapshot,
+            cloud_skills_url,
             config_overrides,
             code_mode_host,
             listen,
@@ -106,6 +110,7 @@ fn main() -> anyhow::Result<()> {
         let auth = auth.try_into_settings()?;
         let mut runtime_options = AppServerRuntimeOptions {
             cloud_skills_snapshot,
+            cloud_skills_url,
             code_mode_host_transport: code_mode_host.into(),
             managed_daemon,
             ..Default::default()

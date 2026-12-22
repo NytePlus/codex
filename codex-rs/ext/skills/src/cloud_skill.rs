@@ -50,9 +50,7 @@ impl<C: Send + Sync + 'static> SkillsExtension<C> {
             self.emit_warning(
                 input.thread_store.level_id(),
                 Some(input.turn_id),
-                format!(
-                    "Cloud skill discovery failed; retaining any catalog from the same cloud auth scope: {error}"
-                ),
+                format!("Cloud skill discovery failed: {error}"),
             );
         }
     }

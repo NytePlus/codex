@@ -5,6 +5,7 @@ use std::sync::Arc;
 mod executor;
 mod frozen_cloud;
 mod host;
+mod remote_cloud;
 
 use crate::HostSkillsSnapshot;
 use codex_exec_server::EnvironmentAccess;
@@ -26,6 +27,7 @@ pub use executor::ExecutorSkillProvider;
 pub(crate) use executor::attribute_executor_plugins;
 pub use frozen_cloud::FrozenCloudSkillProvider;
 pub use host::HostSkillProvider;
+pub use remote_cloud::RemoteCloudSkillProvider;
 
 pub(crate) const MAX_SKILL_RESOURCE_CONTENT_BYTES: usize = 1024 * 1024;
 
@@ -91,6 +93,11 @@ pub trait SkillProvider: Send + Sync {
     /// When all configured Cloud providers opt out, their caches are independent of MCP.
     fn uses_mcp_resources(&self) -> bool {
         true
+    }
+
+    /// Refresh mutable catalogs and their cached resources on each new turn.
+    fn refresh_each_turn(&self) -> bool {
+        false
     }
 
     /// Providers set `is_partial` when listing omits entries; warnings are diagnostic only.

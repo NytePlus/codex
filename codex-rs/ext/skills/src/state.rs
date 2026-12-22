@@ -341,7 +341,9 @@ impl SkillsThreadState {
             if cache.is_auth_current()
                 && cache.catalog.as_ref().is_some_and(|catalog| {
                     (waited && *refresh_succeeded)
-                        || (!catalog.is_partial && catalog.warnings.is_empty())
+                        || (!providers.refresh_cloud_each_turn()
+                            && !catalog.is_partial
+                            && catalog.warnings.is_empty())
                 })
                 && cache.resource_cache_key == resource_cache_key
             {
@@ -374,6 +376,10 @@ impl SkillsThreadState {
         let mut catalog = match result {
             Ok(catalog) => catalog,
             Err(error) => {
+                if providers.refresh_cloud_each_turn() {
+                    catalogs.cloud_generation = None;
+                    catalogs.cloud_resources = CloudResourceCache::default();
+                }
                 catalogs.cloud_retry = Some(CatalogRefreshBackoff::after_failure(
                     cache.auth_cache_key.clone(),
                     resource_cache_key,

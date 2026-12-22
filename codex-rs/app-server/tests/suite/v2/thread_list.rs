@@ -964,6 +964,7 @@ async fn thread_search_returns_content_matches() -> Result<()> {
     let mut mcp = init_mcp(codex_home.path()).await?;
     let request_id = mcp
         .send_thread_search_request(codex_app_server_protocol::ThreadSearchParams {
+            scope_thread_id: None,
             cursor: None,
             limit: Some(10),
             sort_key: None,
@@ -1019,6 +1020,7 @@ async fn thread_search_returns_content_matches() -> Result<()> {
 
     let request_id = mcp
         .send_thread_search_request(codex_app_server_protocol::ThreadSearchParams {
+            scope_thread_id: None,
             cursor: None,
             limit: Some(10),
             sort_key: None,
@@ -1081,6 +1083,7 @@ async fn thread_search_matches_json_escaped_content() -> Result<()> {
     let mut mcp = init_mcp(codex_home.path()).await?;
     let request_id = mcp
         .send_thread_search_request(codex_app_server_protocol::ThreadSearchParams {
+            scope_thread_id: None,
             cursor: None,
             limit: Some(10),
             sort_key: None,
@@ -1126,6 +1129,7 @@ async fn thread_search_filters_by_source_kind() -> Result<()> {
     let mut mcp = init_mcp(codex_home.path()).await?;
     let request_id = mcp
         .send_thread_search_request(codex_app_server_protocol::ThreadSearchParams {
+            scope_thread_id: None,
             cursor: None,
             limit: Some(10),
             sort_key: None,
@@ -1828,6 +1832,7 @@ async fn thread_list_reports_loaded_subagent_direct_input_capability() -> Result
 
     let request_id = mcp
         .send_thread_search_request(codex_app_server_protocol::ThreadSearchParams {
+            scope_thread_id: None,
             cursor: None,
             limit: Some(10),
             sort_key: None,
